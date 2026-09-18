@@ -1,0 +1,56 @@
+version: 2
+
+models:
+  - name: mart_species_centroids
+    description: >
+      One row per species/period with the naive (count-weighted) and
+      effort-adjusted (reporting-rate-weighted, min-effort-filtered)
+      range centroid.
+    columns:
+      - name: species
+        tests:
+          - not_null
+      - name: period
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['earlier', 'recent']
+      - name: naive_centroid_lat
+        tests:
+          - not_null
+      - name: naive_centroid_lon
+        tests:
+          - not_null
+
+  - name: mart_species_shift
+    description: >
+      One row per species with the naive and effort-adjusted shift
+      distance (km) and direction between the earlier and recent
+      centroids.
+    columns:
+      - name: species
+        tests:
+          - not_null
+          - unique
+      - name: naive_shift_km
+        tests:
+          - not_null
+      - name: weighted_shift_km
+        tests:
+          - not_null
+
+  - name: mart_regional_warming
+    description: >
+      Single-row regional warming summary (mean temp by period, linear
+      trend) from the NASA POWER monthly grid.
+
+  - name: mart_range_shift_summary
+    description: >
+      Final report-ready table: per-species range shift joined against
+      regional warming context. Core deliverable of the pipeline.
+    columns:
+      - name: species
+        tests:
+          - not_null
+          - unique

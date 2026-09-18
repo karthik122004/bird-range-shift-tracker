@@ -1,0 +1,7 @@
+bird_range_shift:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: '../bird_range_shift.duckdb'
+      threads: 4

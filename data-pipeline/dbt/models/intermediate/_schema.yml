@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: int_gbif_binned
+    description: "Occurrence counts per species/period/1-degree grid cell."
+    columns:
+      - name: species
+        tests: [not_null]
+      - name: period
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['earlier', 'recent']
+      - name: species_count
+        tests: [not_null]
+
+  - name: int_gbif_effort_adjusted
+    description: "Effort-corrected reporting rate per species/period/cell, using combined 3-species activity as the effort proxy."
+    columns:
+      - name: species
+        tests: [not_null]
+      - name: period
+        tests: [not_null]
+      - name: reporting_rate
+        tests: [not_null]

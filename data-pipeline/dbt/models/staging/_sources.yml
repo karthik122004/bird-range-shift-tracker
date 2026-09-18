@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: main
+    tables:
+      - name: raw_gbif_occurrences
+        description: "Raw GBIF occurrence records, all columns as text, one row per sighting."
+      - name: raw_gbif_counts
+        description: "True GBIF total vs. kept row count per species/period (from ingestion)."
+      - name: raw_noaa_temp
+        description: "Raw NASA POWER monthly regional temperature grid, all columns as text."

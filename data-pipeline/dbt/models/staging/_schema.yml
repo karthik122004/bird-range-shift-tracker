@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: stg_gbif_occurrences
+    description: "Cleaned, typed GBIF occurrences for the three target species."
+    columns:
+      - name: gbif_id
+        tests: [not_null, unique]
+      - name: species
+        tests: [not_null]
+      - name: period
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['earlier', 'recent']
+      - name: latitude
+        tests: [not_null]
+      - name: longitude
+        tests: [not_null]
+
+  - name: stg_gbif_counts
+    description: "True GBIF total vs. kept row count per species/period."
+    columns:
+      - name: species
+        tests: [not_null]
+      - name: period
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['earlier', 'recent']
+      - name: total_available
+        tests: [not_null]
+
+  - name: stg_noaa_temp
+    description: "Typed regional monthly temperature readings."
+    columns:
+      - name: latitude
+        tests: [not_null]
+      - name: year
+        tests: [not_null]
+      - name: temp_c
+        tests: [not_null]

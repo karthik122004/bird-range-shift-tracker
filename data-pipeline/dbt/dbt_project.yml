@@ -1,0 +1,20 @@
+name: 'bird_range_shift'
+version: '1.0.0'
+config-version: 2
+
+profile: 'bird_range_shift'
+
+model-paths: ["models"]
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  bird_range_shift:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
