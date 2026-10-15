@@ -39,7 +39,16 @@ SPECIES = [
     "Melanerpes carolinus",       # Red-bellied Woodpecker
     "Thryothorus ludovicianus",   # Carolina Wren
     "Baeolophus bicolor",         # Tufted Titmouse
+    "Cardinalis cardinalis",      # Northern Cardinal
+    "Poecile carolinensis",       # Carolina Chickadee
+    "Coragyps atratus",           # Black Vulture
 ]
+# Expanded from the original 3 to 6 on 2026-09-19. The three additions are
+# all backed by published northward range-shift findings for this same
+# eastern-US region -- see REPORT_NOTES.md "Scope decisions and rationale"
+# for citations and the caveat on Black Vulture (was near-absent from this
+# region in the earlier period, so its early-period centroid may be noisy;
+# also partly driven by human food subsidies, not climate alone).
 
 REGION = {
     "lat_range": "38,46",

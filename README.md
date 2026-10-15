@@ -17,7 +17,7 @@ It's also a strong project for us personally. It's real data engineering work �
 **1. Pull the data**
 We need two things: records of where birds have actually been seen, and records of how warm each area has gotten over time.
 - Bird sightings come from **GBIF**, a free public database that collects millions of bird sightings logged by birdwatchers worldwide (often through apps like eBird), each one tagged with a location and a date.
-- Temperature data comes from **NOAA**, the US government's weather and climate agency, which tracks how much each region has warmed over the decades.
+- Temperature data comes from **NASA POWER**, a free public NASA API that tracks how much each region has warmed over the decades (used in place of NOAA's own climate API, which requires an account and only covers specific weather-station locations rather than arbitrary coordinates).
 
 Think of this step as collecting two giant stacks of index cards: one stack says "this bird was seen at this spot on this date," the other says "this area is this many degrees warmer than it was 30 years ago."
 
@@ -30,6 +30,8 @@ This is where raw data turns into an actual answer. For each bird species, we:
 - Do the same thing for a *recent* time period (say, the last 10 years).
 - Measure the distance and direction between those two center points. That's the "range shift" — literally, how far the bird's typical location has moved, and which way.
 
+Where does the temperature data fit in? We don't calculate a separate warming number for each species or each specific spot a bird was seen. We calculate exactly one number for the whole region: how much the average temperature there rose between the earlier period and the recent period, plus the overall trend line across all the years in between. That one regional number gets attached next to every species' shift distance and direction in the final results, so a reader can see both side by side — "the region warmed by this much" next to "this species moved this far, in this direction." That's a side-by-side comparison for a reader to draw their own conclusion from, not a statistical test proving the warming caused any specific bird's movement. Building that kind of per-location test would mean breaking the temperature data out by grid cell instead of averaging it across the whole region — a reasonable next step, but more than this project's scope needed.
+
 **4. Serve it**
 Once we've calculated the range shift for every species, the map (step 5) needs a way to actually ask for that information. This is what an **API** does — think of it like a restaurant counter. The map doesn't need to know how the kitchen (the database and all our calculations) works. It just walks up to the counter and says "give me the range-shift data for the Baltimore Oriole," and the counter hands back the answer. This keeps the "brains" of the project separate from the "face" of it, which makes both easier to build and fix independently.
 
@@ -40,7 +42,7 @@ Finally, the payoff: a website with an interactive map. You pick a species, and 
 
 | Layer | Tool | Why |
 |---|---|---|
-| Data sources | GBIF (bird occurrences) + NOAA (climate data) | Free, public, no approval process |
+| Data sources | GBIF (bird occurrences) + NASA POWER (climate data) | Free, public, no approval process |
 | Ingestion | Python scripts | Fetch, paginate, retry, dedupe |
 | Compute + transform | DuckDB + dbt | Does the heavy lifting — raw storage, staging, marts — with no hosting cost or storage cap to worry about |
 | Automation | GitHub Actions, scheduled | Runs in the cloud on its own schedule, whether or not anyone's laptop is on. Free and unmetered on a public repo. Does a full data refresh each run rather than persisting state between runs — simpler, and fast enough at this data size |
@@ -63,11 +65,13 @@ There's an optional stretch goal if we're ahead of schedule: instead of only sho
 
 **Deciding exactly what "moved" means.** "Center of all the sightings" is the simple version of measuring range shift. There are more precise (and more complex) ways to do it. We'll start simple and go deeper if we have time left over.
 
+**Showing warming next to movement isn't the same as proving one caused the other.** We report one regional warming number alongside each species' shift so a reader can compare them, but we don't run a statistical test linking the two — that would require breaking the temperature data out by location instead of averaging it across the whole region. Worth being upfront about this so the report doesn't claim a stronger result than the data actually supports.
+
 **Keeping scope realistic.** This is buildable by the three of us in about 3 months — but only if we start with a small, focused set (a handful of well-recorded species in one region) before trying to cover everything. Trying to do all of North America and every species on day one is how projects like this stall out.
 
 ## What saying yes means
 
-- We're using free, public data (GBIF and NOAA) — no cost, no approval process to wait on.
+- We're using free, public data (GBIF and NASA POWER) — no cost, no approval process to wait on.
 - Each of us owns a layer: one person on data collection and the core calculations, one on the API, one on the map and website — with all three of us agreeing on the shared plan from week one so nobody's stuck waiting on someone else.
 - Realistic time commitment: roughly 7–8 hours a week each, spread across the semester.
 
@@ -79,9 +83,9 @@ There's an optional stretch goal if we're ahead of schedule: instead of only sho
 
 | Week | Person A — Data Engineering | Person B — Backend/API | Person C — Frontend/Dashboard |
 |---|---|---|---|
-| 1 | Spike: confirm GBIF query patterns for target species/region, pull a sample, check NOAA data format | Draft the API contract with the team — endpoint list + example JSON responses, using fake data | Scaffold Next.js project, wire up Leaflet, get a static map with one hardcoded pin rendering |
+| 1 | Spike: confirm GBIF query patterns for target species/region, pull a sample, check NASA POWER data format | Draft the API contract with the team — endpoint list + example JSON responses, using fake data | Scaffold Next.js project, wire up Leaflet, get a static map with one hardcoded pin rendering |
 | 2 | Build GBIF ingestion v1 for one species; land raw data in DuckDB; share the raw table schema with the team | Scaffold FastAPI; implement one endpoint returning hardcoded mock data matching the agreed contract | Build page layout: species dropdown, time-period toggle, wired to Person B's mocked endpoint |
-| 3 | Add NOAA ingestion script; add retry/error handling; write pytest tests for ingestion | Add `/species` list and `/regions` endpoints, still mocked or lightly connected to A's early table | Plot occurrence dots on the map using mock/sample data |
+| 3 | Add NASA POWER ingestion script; add retry/error handling; write pytest tests for ingestion | Add `/species` list and `/regions` endpoints, still mocked or lightly connected to A's early table | Plot occurrence dots on the map using mock/sample data |
 | 4 | Expand ingestion to full species list + region; pull effort/observation-count data needed for bias correction | Connect endpoints to A's real raw tables; handle "data not ready yet" gracefully | Build the centroid + shift-arrow visualization — the core visual payoff |
 | 5 | Build dbt staging models (clean/type raw data) | Add input validation and error handling (bad species ID, missing data) | Wire in real API responses as B connects to real data; handle loading/empty/error states |
 | 6 | Build dbt intermediate models — bin by period + grid cell, apply effort-adjusted density | Write pytest test suite for the API | Build the animated time-slider transition — the "wow" demo moment, worth extra time |
@@ -109,10 +113,10 @@ The course allows AI use, so here's a starting prompt for each role. Paste the r
 
 ### Person A — Data Engineering (ingestion, DuckDB, dbt)
 
-> I'm building a class project called the Bird Range-Shift Tracker with two teammates, over about 10 weeks. The project pulls bird sighting data from the GBIF API and regional temperature data from NOAA, computes how each bird species' typical location has shifted between an earlier time period and a recent one, and correlates that shift with local warming trends.
+> I'm building a class project called the Bird Range-Shift Tracker with two teammates, over about 10 weeks. The project pulls bird sighting data from the GBIF API and regional temperature data from NASA POWER, computes how each bird species' typical location has shifted between an earlier time period and a recent one, and correlates that shift with local warming trends.
 >
 > My part is the data engineering layer. I need to:
-> 1. Write Python ingestion scripts that pull bird occurrence records from the GBIF API for a specific list of species and a specific region, and pull matching regional temperature data from NOAA — with proper pagination, retries, and deduplication.
+> 1. Write Python ingestion scripts that pull bird occurrence records from the GBIF API for a specific list of species and a specific region, and pull matching regional temperature data from NASA POWER — with proper pagination, retries, and deduplication.
 > 2. Load that raw data into DuckDB.
 > 3. Build dbt models (using the dbt-duckdb adapter) with a staging layer (cleaned/typed raw data), an intermediate layer (binning occurrences by time period and grid cell, adjusted for observation effort so more app usage in recent years doesn't fake a "range expansion" signal), and a marts layer that computes, per species, the centroid of its range in the earlier period vs. the recent period, the distance/direction shifted, and the correlated regional warming trend.
 > 4. Set the whole thing (ingestion + dbt run + dbt test) up to run automatically on a schedule via GitHub Actions, doing a full refresh each run rather than persisting state between runs.
@@ -122,7 +126,7 @@ The course allows AI use, so here's a starting prompt for each role. Paste the r
 
 ### Person B — Backend/API (FastAPI)
 
-> I'm building a class project called the Bird Range-Shift Tracker with two teammates, over about 10 weeks. The project computes how bird species' locations have shifted over time and correlates that with regional warming. A teammate is building a data pipeline (GBIF + NOAA data, processed in DuckDB and dbt) that lands a small, final results table in a hosted Postgres database — one row per species per time period, with fields like species name, time period, centroid latitude/longitude, shift distance, shift direction, and the correlated regional warming trend.
+> I'm building a class project called the Bird Range-Shift Tracker with two teammates, over about 10 weeks. The project computes how bird species' locations have shifted over time and correlates that with regional warming. A teammate is building a data pipeline (GBIF + NASA POWER data, processed in DuckDB and dbt) that lands a small, final results table in a hosted Postgres database — one row per species per time period, with fields like species name, time period, centroid latitude/longitude, shift distance, shift direction, and the correlated regional warming trend.
 >
 > My part is the API layer. I need to build a FastAPI service that:
 > 1. Connects to that hosted Postgres database.
