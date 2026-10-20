@@ -14,7 +14,7 @@ import duckdb
 BASE = Path(__file__).parent
 DB_PATH = BASE / "bird_range_shift.duckdb"
 RAW_GBIF = BASE / "data" / "raw" / "gbif"
-RAW_NOAA = BASE / "data" / "raw" / "noaa"
+RAW_NASA_POWER = BASE / "data" / "raw" / "nasa_power"
 
 con = duckdb.connect(str(DB_PATH))
 
@@ -48,15 +48,16 @@ con.execute(
     f"SELECT * FROM read_csv_auto('{(RAW_GBIF / '_counts.csv').as_posix()}', all_varchar=true)"
 )
 
-# --- raw_noaa_temp: regional monthly temperature grid
-con.execute("DROP TABLE IF EXISTS raw_noaa_temp")
+# --- raw_nasa_power_temp: regional monthly temperature grid
+con.execute("DROP TABLE IF EXISTS raw_noaa_temp")  # drop old pre-rename table if still present
+con.execute("DROP TABLE IF EXISTS raw_nasa_power_temp")
 con.execute(
-    f"CREATE TABLE raw_noaa_temp AS "
-    f"SELECT * FROM read_csv_auto('{(RAW_NOAA / 'regional_monthly_temp.csv').as_posix()}', all_varchar=true)"
+    f"CREATE TABLE raw_nasa_power_temp AS "
+    f"SELECT * FROM read_csv_auto('{(RAW_NASA_POWER / 'regional_monthly_temp.csv').as_posix()}', all_varchar=true)"
 )
 
 print("Row counts:")
-for table in ["raw_gbif_occurrences", "raw_gbif_counts", "raw_noaa_temp"]:
+for table in ["raw_gbif_occurrences", "raw_gbif_counts", "raw_nasa_power_temp"]:
     n = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
     print(f"  {table}: {n}")
 

@@ -4,3 +4,5 @@ duckdb
 dbt-core
 dbt-duckdb
 pytest
+pg8000
+python-dotenv

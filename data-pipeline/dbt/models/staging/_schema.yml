@@ -33,7 +33,7 @@ models:
       - name: total_available
         tests: [not_null]
 
-  - name: stg_noaa_temp
+  - name: stg_nasa_power_temp
     description: "Typed regional monthly temperature readings."
     columns:
       - name: latitude

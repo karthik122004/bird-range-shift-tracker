@@ -10,7 +10,7 @@ than a single coordinate, so the trend isn't skewed by one spot.
 
 No account or API key needed.
 
-Output: data/raw/noaa/regional_monthly_temp.csv
+Output: data/raw/nasa_power/regional_monthly_temp.csv
 """
 
 import csv
@@ -30,7 +30,7 @@ GRID_POINTS = [
 START_YEAR = 1995
 END_YEAR = 2025
 MAX_RETRIES = 4
-OUT_PATH = Path(__file__).parent.parent / "data" / "raw" / "noaa" / "regional_monthly_temp.csv"
+OUT_PATH = Path(__file__).parent.parent / "data" / "raw" / "nasa_power" / "regional_monthly_temp.csv"
 
 
 def fetch_monthly_temp(lat: float, lon: float) -> dict:

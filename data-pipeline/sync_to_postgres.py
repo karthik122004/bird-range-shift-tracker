@@ -1,0 +1,195 @@
+"""
+Push the final, small results table (mart_range_shift_summary) from the
+local DuckDB pipeline to the hosted Neon Postgres database.
+
+Per the SRS's Design and Implementation Constraints: "Raw and intermediate
+data are computed and stored locally (DuckDB) at no hosting cost; only the
+small, final results table is pushed to a hosted Postgres database for the
+API to read." This script is that push step.
+
+Re-runnable: drops and recreates the Postgres table's contents from
+scratch each time (TRUNCATE + re-insert), matching the full-refresh
+philosophy used everywhere else in this pipeline -- no incremental/append
+logic to keep in sync, so re-running after any dbt rebuild is always safe.
+
+Requires DATABASE_URL in a .env file at the repo root (see README).
+
+Usage:
+    python3 sync_to_postgres.py            # reads DuckDB, pushes to Postgres
+    python3 sync_to_postgres.py --dry-run  # reads DuckDB only, prints what
+                                            # would be pushed, skips Postgres
+"""
+import argparse
+import math
+import os
+import sys
+from pathlib import Path
+
+import duckdb
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DB_PATH = Path(__file__).parent / "bird_range_shift.duckdb"
+
+# Scientific name -> (common name, URL-friendly slug). Keep in sync with
+# fetch_gbif.py's SPECIES list -- the API's /species/{slug} path and the
+# dashboard's dropdown both key off this slug.
+SPECIES_META = {
+    "Melanerpes carolinus": ("Red-bellied Woodpecker", "red-bellied-woodpecker"),
+    "Thryothorus ludovicianus": ("Carolina Wren", "carolina-wren"),
+    "Baeolophus bicolor": ("Tufted Titmouse", "tufted-titmouse"),
+    "Cardinalis cardinalis": ("Northern Cardinal", "northern-cardinal"),
+    "Poecile carolinensis": ("Carolina Chickadee", "carolina-chickadee"),
+    "Coragyps atratus": ("Black Vulture", "black-vulture"),
+}
+
+# Single source of truth for column order -- used to build CREATE_TABLE_SQL,
+# the INSERT statement, and the row tuples, so the three can never drift out
+# of sync with each other. Each entry is (column_name, postgres_type, python_kind)
+# where python_kind is "float", "int", or "text".
+COLUMNS = [
+    ("slug", "text PRIMARY KEY", "text"),
+    ("species", "text NOT NULL", "text"),
+    ("common_name", "text NOT NULL", "text"),
+    ("naive_lat_earlier", "double precision", "float"),
+    ("naive_lon_earlier", "double precision", "float"),
+    ("naive_lat_recent", "double precision", "float"),
+    ("naive_lon_recent", "double precision", "float"),
+    ("naive_occurrences_earlier", "bigint", "int"),
+    ("naive_occurrences_recent", "bigint", "int"),
+    ("naive_shift_km", "double precision", "float"),
+    ("naive_bearing_degrees", "double precision", "float"),
+    ("naive_shift_direction", "text", "text"),
+    ("weighted_lat_earlier", "double precision", "float"),
+    ("weighted_lon_earlier", "double precision", "float"),
+    ("weighted_lat_recent", "double precision", "float"),
+    ("weighted_lon_recent", "double precision", "float"),
+    ("weighted_cells_earlier", "bigint", "int"),
+    ("weighted_cells_recent", "bigint", "int"),
+    ("weighted_shift_km", "double precision", "float"),
+    ("weighted_bearing_degrees", "double precision", "float"),
+    ("weighted_shift_direction", "text", "text"),
+    ("earlier_mean_temp_c", "double precision", "float"),
+    ("recent_mean_temp_c", "double precision", "float"),
+    ("temp_delta_c", "double precision", "float"),
+    ("warming_slope_c_per_year", "double precision", "float"),
+    ("projected_warming_over_30yr_c", "double precision", "float"),
+    ("year_temp_correlation", "double precision", "float"),
+]
+
+# sanity check at import time: no duplicate column names
+_names = [c[0] for c in COLUMNS]
+assert len(_names) == len(set(_names)), f"duplicate column name in COLUMNS: {_names}"
+
+INSERT_COLUMNS = [c[0] for c in COLUMNS]
+# columns that come straight from mart_range_shift_summary (everything
+# except the three we add ourselves: slug, species, common_name)
+SOURCE_COLUMNS = [c for c in COLUMNS if c[0] not in ("slug", "species", "common_name")]
+
+CREATE_TABLE_SQL = "CREATE TABLE IF NOT EXISTS species_range_shift (\n    " + \
+    ",\n    ".join(f"{name} {pg_type}" for name, pg_type, _ in COLUMNS) + \
+    "\n);"
+
+
+def _coerce(value, kind):
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return None
+    if kind == "float":
+        return float(value)
+    if kind == "int":
+        return int(round(value))
+    return value
+
+
+def build_rows():
+    """Read mart_range_shift_summary from DuckDB and shape it into the
+    exact rows/types the Postgres table expects. No network needed."""
+    if not DB_PATH.exists():
+        sys.exit(f"DuckDB file not found at {DB_PATH} -- run the dbt pipeline first.")
+
+    con = duckdb.connect(str(DB_PATH), read_only=True)
+    df = con.execute("SELECT * FROM mart_range_shift_summary ORDER BY species").df()
+    con.close()
+
+    missing = set(df["species"]) - set(SPECIES_META)
+    if missing:
+        sys.exit(
+            f"SPECIES_META in this script is missing an entry for: {missing}. "
+            "Add it before syncing, or the API won't have a slug/common name for this species."
+        )
+
+    rows = []
+    for _, r in df.iterrows():
+        species = r["species"]
+        common_name, slug = SPECIES_META[species]
+        row = {"slug": slug, "species": species, "common_name": common_name}
+        for name, _pg_type, kind in SOURCE_COLUMNS:
+            row[name] = _coerce(r[name], kind)
+        rows.append(row)
+    return rows
+
+
+def _parse_database_url(database_url):
+    from urllib.parse import urlparse
+    parsed = urlparse(database_url)
+    return {
+        "user": parsed.username,
+        "password": parsed.password,
+        "host": parsed.hostname,
+        "port": parsed.port or 5432,
+        "database": parsed.path.lstrip("/"),
+    }
+
+
+def push_to_postgres(rows, database_url):
+    # pure-Python driver (no compiled C extension) -- see api/app/db.py
+    # for why psycopg2-binary was dropped in favor of this.
+    import pg8000.native
+
+    kwargs = _parse_database_url(database_url)
+    con = pg8000.native.Connection(ssl_context=True, **kwargs)
+    try:
+        con.run(CREATE_TABLE_SQL)
+        con.run("TRUNCATE TABLE species_range_shift")
+        placeholders = ", ".join(f":{c}" for c in INSERT_COLUMNS)
+        insert_sql = (
+            f"INSERT INTO species_range_shift ({', '.join(INSERT_COLUMNS)}) "
+            f"VALUES ({placeholders})"
+        )
+        for row in rows:
+            con.run(insert_sql, **{c: row[c] for c in INSERT_COLUMNS})
+    finally:
+        con.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true", help="skip the Postgres push")
+    args = parser.parse_args()
+
+    rows = build_rows()
+    print(f"Built {len(rows)} rows from mart_range_shift_summary:")
+    for row in rows:
+        print(f"  - {row['slug']} ({row['species']}): "
+              f"naive {row['naive_shift_km']:.1f} km {row['naive_shift_direction']}, "
+              f"weighted {row['weighted_shift_km']:.1f} km {row['weighted_shift_direction']}")
+
+    if args.dry_run:
+        print("\n--dry-run: not connecting to Postgres.")
+        return
+
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        sys.exit("python-dotenv not installed -- pip install python-dotenv")
+    load_dotenv(REPO_ROOT / ".env")
+
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        sys.exit("DATABASE_URL not set -- check your .env file at the repo root.")
+
+    push_to_postgres(rows, database_url)
+    print(f"\nSynced {len(rows)} species to Postgres (species_range_shift table).")
+
+
+if __name__ == "__main__":
+    main()

@@ -6,7 +6,7 @@
 -- range shifts in mart_species_shift.
 
 with monthly as (
-    select * from {{ ref('stg_noaa_temp') }}
+    select * from {{ ref('stg_nasa_power_temp') }}
 ),
 
 annual as (
