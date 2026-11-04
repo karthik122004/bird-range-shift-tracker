@@ -1,0 +1,48 @@
+name: Data pipeline (dbt)
+
+on:
+  push:
+    branches: [main]
+    paths: ["data-pipeline/**", ".github/workflows/dbt-pipeline.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["data-pipeline/**", ".github/workflows/dbt-pipeline.yml"]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: data-pipeline
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: data-pipeline/requirements.txt
+
+      - run: pip install -r requirements.txt
+
+      # Builds raw_* tables straight from the committed CSVs under
+      # data-pipeline/data/raw/ -- no GBIF/NASA POWER network calls here,
+      # so this runs the same way in CI as it does locally.
+      - name: Load committed raw CSVs into DuckDB
+        run: python load_to_duckdb.py
+
+      - name: dbt build (staging -> intermediate -> marts)
+        working-directory: data-pipeline/dbt
+        run: dbt run --full-refresh
+
+      - name: dbt test (40 schema tests)
+        working-directory: data-pipeline/dbt
+        run: dbt test
+
+      # --dry-run reads the marts and prints the rows it *would* push,
+      # without a DATABASE_URL or any network call -- see
+      # sync_to_postgres.py. Catches a broken SPECIES_META entry or a
+      # row-shaping bug without touching the live Neon database on every
+      # push.
+      - name: Validate Postgres sync logic (no network)
+        run: python sync_to_postgres.py --dry-run
