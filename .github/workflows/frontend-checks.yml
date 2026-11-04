@@ -9,7 +9,7 @@ on:
     paths: ["frontend/**", ".github/workflows/frontend-checks.yml"]
 
 jobs:
-  lint-and-typecheck:
+  lint-build-typecheck:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -27,4 +27,14 @@ jobs:
 
       - run: npm run lint
 
+      # `next build` also generates next-env.d.ts and .next/types/ --
+      # the typed-route globals (e.g. LayoutProps) that app/layout.tsx
+      # relies on. A bare `tsc --noEmit` on a fresh checkout fails
+      # without this, since those types don't exist until some `next`
+      # command has run once. Doubles as a real production-build check.
+      - run: npx next build
+
+      # Explicit, separate from the build's own type-checking, so a
+      # future `typescript.ignoreBuildErrors: true` in next.config.ts
+      # can't silently hide a real type error from CI.
       - run: npx tsc --noEmit
