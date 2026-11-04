@@ -24,6 +24,17 @@ The true total (before truncation) is still recorded for every
 species/period in _counts.csv, since that number matters later for the
 observer-effort correction even though the raw record count doesn't.
 
+Update 2026-11-03: fetch_species_period() used to make one flat,
+offset-paginated pull per period, capped at MAX_RECORDS. GBIF's search
+endpoint does not return results in chronological order, so for a common
+species with more than MAX_RECORDS matching records in the region/period,
+that single pull could fill up entirely from whichever years GBIF happened
+to list first. In practice this meant 5 of our 6 species' "earlier"
+1995-2005 sample was almost entirely dated 2005, with 1995-2004 essentially
+unrepresented. Fixed by splitting each period's cap evenly across every
+year in it and fetching year-by-year, so no single year can crowd out the
+rest (see fetch_species_period and _fetch_year below).
+
 Output:
   data/raw/gbif/<species>_<period>.csv  -- deduped occurrence records
   data/raw/gbif/_counts.csv             -- true total vs. kept, per species/period
@@ -65,7 +76,7 @@ MAX_RECORDS = 5000        # fixed, equal cap per species/period -- see module do
 MAX_RETRIES = 5
 REQUEST_TIMEOUT = 60      # seconds; deep pages are slower than shallow ones
 PAGE_DELAY = 0.5          # seconds between pages, gentler on the API
-OUT_DIR = Path(__file__).parent.parent / "data" / "raw" / "gbif"
+OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "raw" / "gbif"  # .resolve() first: __file__ is not always absolute (e.g. bare `python3 fetch_gbif.py` from inside this folder), and parent.parent on a relative path silently stays put instead of climbing to data-pipeline/
 COUNTS_PATH = OUT_DIR / "_counts.csv"
 
 
@@ -103,19 +114,27 @@ def fetch_with_retry(params: dict) -> dict:
     raise last_error
 
 
-def fetch_species_period(taxon_key: int, period_years: str) -> tuple:
-    """Returns (records, total_count). Never raises -- a failed page just
-    stops that period early and returns whatever was gathered so far,
-    so one bad request doesn't lose an entire run's progress."""
+def _parse_year_range(period_years: str) -> list:
+    """'1995,2005' -> [1995, 1996, ..., 2005]."""
+    start, end = (int(y) for y in period_years.split(","))
+    return list(range(start, end + 1))
+
+
+def _fetch_year(taxon_key: int, year: int, year_cap: int) -> tuple:
+    """Fetch up to year_cap records for a single calendar year. Never
+    raises -- a failed page just stops that year early and returns
+    whatever was gathered so far, so one bad request doesn't lose an
+    entire run's progress. Returns (records_dict keyed by gbifID,
+    total_count GBIF reports for this single year)."""
     records = {}
     offset = 0
     total_count = None
-    while offset < MAX_RECORDS:
+    while offset < year_cap:
         params = {
             "taxonKey": taxon_key,
             "decimalLatitude": REGION["lat_range"],
             "decimalLongitude": REGION["lon_range"],
-            "year": period_years,
+            "year": str(year),
             "hasCoordinate": "true",
             "hasGeospatialIssue": "false",
             "limit": PAGE_SIZE,
@@ -124,12 +143,10 @@ def fetch_species_period(taxon_key: int, period_years: str) -> tuple:
         try:
             data = fetch_with_retry(params)
         except requests.RequestException as e:
-            print(f"    giving up on this page after {MAX_RETRIES} attempts ({e})")
-            print(f"    keeping the {len(records)} records already fetched for this period")
+            print(f"      giving up on {year} after {MAX_RETRIES} attempts ({e})")
             break
         if total_count is None:
             total_count = data.get("count", 0)
-            print(f"    GBIF reports {total_count} total matching records in this region/period")
         results = data["results"]
         if not results:
             break
@@ -151,9 +168,34 @@ def fetch_species_period(taxon_key: int, period_years: str) -> tuple:
         if data.get("endOfRecords", True):
             break
         time.sleep(PAGE_DELAY)
+    return records, (total_count or 0)
+
+
+def fetch_species_period(taxon_key: int, period_years: str) -> tuple:
+    """Returns (records, total_count). Fetches year-by-year within the
+    period instead of one flat pull across the whole range capped at
+    MAX_RECORDS -- see the "Update 2026-11-03" note in the module
+    docstring for why: GBIF doesn't return results chronologically, so a
+    single capped pull could be filled entirely by whichever years GBIF
+    happened to list first. Splitting MAX_RECORDS evenly across every
+    year in the period guarantees each year gets its own fair share
+    regardless of GBIF's internal ordering or how common the species is
+    in any one year."""
+    years = _parse_year_range(period_years)
+    per_year_cap = max(PAGE_SIZE, MAX_RECORDS // len(years))
+    records = {}
+    total_count = 0
+    for year in years:
+        year_records, year_total = _fetch_year(taxon_key, year, per_year_cap)
+        total_count += year_total
+        records.update(year_records)
+        if year_total:
+            kept = len(year_records)
+            flag = " (truncated)" if year_total > kept else ""
+            print(f"      {year}: kept {kept} of {year_total}{flag}")
     kept = len(records)
-    if total_count is not None and total_count > kept:
-        print(f"    NOTE: truncated -- kept {kept} of {total_count} available (MAX_RECORDS cap)")
+    if total_count > kept:
+        print(f"    NOTE: truncated -- kept {kept} of {total_count} available (per-year cap of {per_year_cap})")
     return list(records.values()), total_count
 
 

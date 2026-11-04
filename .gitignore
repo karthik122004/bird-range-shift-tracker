@@ -14,6 +14,12 @@ data-pipeline/dbt/target/
 data-pipeline/dbt/logs/
 data-pipeline/dbt/dbt_packages/
 
+# dbt/pipeline run logs (not the dbt/logs/ above -- these are stray
+# dbt.log files left at the repo root and inside data-pipeline/ by
+# running dbt from different working directories)
+logs/
+data-pipeline/logs/
+
 # Node / Next.js
 node_modules/
 .next/
