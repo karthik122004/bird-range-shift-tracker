@@ -1,0 +1,221 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+  --accent-earlier: #475569;
+  --accent-recent: #ea580c;
+  --accent-blend: #16a34a;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Soft layered backdrop -- replaces a flat single-color page background
+   with a very subtle radial wash in each accent color, so the page reads
+   as "alive" even before anything animates. Kept faint on purpose: this
+   is a data app, not a marketing page. */
+.app-backdrop {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(900px 500px at 15% -10%, color-mix(in srgb, var(--accent-recent) 10%, transparent), transparent),
+    radial-gradient(900px 500px at 100% 10%, color-mix(in srgb, var(--accent-blend) 8%, transparent), transparent);
+  background-attachment: fixed;
+}
+
+/* Staggered entrance -- used on mount for the header/content sections.
+   `--fade-delay` lets each section stagger slightly without separate
+   keyframe rules. */
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fade-in-up {
+  animation: fade-in-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--fade-delay, 0ms);
+}
+
+/* Expanding "radar ping" ring, used inside Leaflet divIcons for the
+   centroid markers -- geometry/animation only, color is set per-instance
+   via inline style on the element since Tailwind can't see dynamically
+   interpolated class names inside a raw HTML string. */
+.pulse-marker {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.pulse-marker .pulse-core {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+}
+.pulse-marker .pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  animation: pulse-ring 2.4s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(2.3);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.3);
+    opacity: 0;
+  }
+}
+
+/* The moving blend marker gets its own faster, tighter glow instead of
+   the wide radar ping -- it's already moving, so it reads as "active"
+   without needing the slow expanding ring. */
+.comet-core {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.8), 0 2px 10px rgb(0 0 0 / 0.45);
+}
+
+/* Range sliders: accent-color handles the filled portion in every
+   current browser with zero vendor-prefix maintenance burden. The
+   thumb-size bump is cosmetic polish on top. */
+input[type="range"] {
+  accent-color: var(--range-accent, var(--accent-blend));
+  height: 6px;
+  border-radius: 999px;
+}
+input[type="range"]::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+/* Quick entrance for the species-search dropdown -- plays automatically
+   the moment the list mounts, since it's conditionally rendered rather
+   than hidden/shown, so no extra JS state is needed to trigger it. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.pop-in {
+  animation: pop-in 0.16s ease-out both;
+}
+
+/* ---- 3D treatment (everything except the Leaflet map itself) ---- */
+
+/* Pointer-tracked tilt, driven by Tilt3D.tsx setting --rx/--ry. The
+   perspective lives on the OUTER wrapper (the 'camera distance'); the
+   inner element is what actually rotates and holds preserve-3d so that
+   any .tilt-pop children keep their own depth inside it. */
+.tilt-perspective {
+  perspective: 1000px;
+}
+.tilt-card {
+  --rx: 0deg;
+  --ry: 0deg;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.12s ease-out, box-shadow 0.2s ease-out;
+  will-change: transform;
+}
+.tilt-card:hover {
+  box-shadow: 0 20px 34px -16px rgb(0 0 0 / 0.28);
+}
+.tilt-pop {
+  transform: translateZ(26px);
+}
+
+/* Pressable 3D button -- a real bottom edge that compresses on click,
+   pure CSS, no JS beyond the native :active state. */
+.btn-3d {
+  position: relative;
+  transform: translateZ(0);
+  box-shadow:
+    0 4px 0 0 rgb(0 0 0 / 0.28),
+    0 7px 12px -3px rgb(0 0 0 / 0.35);
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out;
+}
+.btn-3d:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 5px 0 0 rgb(0 0 0 / 0.28),
+    0 9px 14px -3px rgb(0 0 0 / 0.38);
+}
+.btn-3d:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 0 rgb(0 0 0 / 0.28),
+    0 2px 5px -1px rgb(0 0 0 / 0.3);
+}
+.btn-3d:disabled {
+  box-shadow: 0 2px 0 0 rgb(0 0 0 / 0.15);
+}
+
+/* Slow-drifting ambient depth behind the page content -- ::before/after
+   style decoration, ignores pointer events entirely, kept very faint
+   since this is a data app, not a landing page. */
+@keyframes float3d {
+  0% {
+    transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg);
+  }
+  50% {
+    transform: translate3d(0, -16px, 40px) rotateX(180deg) rotateY(140deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(360deg) rotateY(360deg);
+  }
+}
+.floating-shape {
+  position: absolute;
+  border-radius: 24%;
+  opacity: 0.14;
+  transform-style: preserve-3d;
+  animation: float3d 16s ease-in-out infinite;
+  pointer-events: none;
+  filter: blur(0.5px);
+}
+
+/* Subtle extruded/embossed heading -- layered text-shadow based on
+   currentColor so it automatically matches whatever the heading's own
+   light/dark text color already is. */
+.heading-3d {
+  text-shadow:
+    1px 1px 0 color-mix(in srgb, currentColor 22%, transparent),
+    2px 2px 0 color-mix(in srgb, currentColor 16%, transparent),
+    4px 4px 8px color-mix(in srgb, currentColor 10%, transparent);
+}
