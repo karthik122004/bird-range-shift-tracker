@@ -12,7 +12,8 @@ models:
         tests:
           - not_null
           - accepted_values:
-              values: ['earlier', 'recent']
+              arguments:
+                values: ['earlier', 'recent']
       - name: latitude
         tests: [not_null]
       - name: longitude
@@ -27,7 +28,8 @@ models:
         tests:
           - not_null
           - accepted_values:
-              values: ['earlier', 'recent']
+              arguments:
+                values: ['earlier', 'recent']
       - name: total_available
         tests: [not_null]
 

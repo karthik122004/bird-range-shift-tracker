@@ -10,7 +10,8 @@ models:
         tests:
           - not_null
           - accepted_values:
-              values: ['earlier', 'recent']
+              arguments:
+                values: ['earlier', 'recent']
       - name: species_count
         tests: [not_null]
 
