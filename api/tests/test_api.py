@@ -96,3 +96,40 @@ def test_list_species_database_unavailable(mock_get_all):
     mock_get_all.side_effect = DatabaseUnavailable("could not connect")
     resp = client.get("/species")
     assert resp.status_code == 503
+
+
+SAMPLE_YEAR_ROWS = [
+    {"year": 1995, "lat": 41.5, "lon": -85.5, "species_count": 12},
+    {"year": 2005, "lat": 42.5, "lon": -86.5, "species_count": 40},
+    {"year": 2025, "lat": 41.5, "lon": -86.5, "species_count": 95},
+]
+
+
+@patch("app.main.db.get_species_grid_points_by_year")
+def test_get_species_grid_points_by_year(mock_get_points):
+    mock_get_points.return_value = SAMPLE_YEAR_ROWS
+    resp = client.get("/species/northern-cardinal/points-by-year")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["slug"] == "northern-cardinal"
+    assert len(body["points"]) == 3
+    assert body["points"][0]["year"] == 1995
+    assert body["points"][0]["species_count"] == 12
+    assert body["points"][2]["year"] == 2025
+
+
+@patch("app.main.db.get_species_grid_points_by_year")
+def test_get_species_grid_points_by_year_unknown_slug_is_empty_not_404(mock_get_points):
+    # Unlike /species/{slug}, this endpoint doesn't validate the slug --
+    # it just reflects whatever rows exist (none, for a bad slug).
+    mock_get_points.return_value = []
+    resp = client.get("/species/not-a-real-bird/points-by-year")
+    assert resp.status_code == 200
+    assert resp.json()["points"] == []
+
+
+@patch("app.main.db.get_species_grid_points_by_year")
+def test_get_species_grid_points_by_year_database_unavailable(mock_get_points):
+    mock_get_points.side_effect = DatabaseUnavailable("could not connect")
+    resp = client.get("/species/northern-cardinal/points-by-year")
+    assert resp.status_code == 503

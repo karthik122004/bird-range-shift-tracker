@@ -14,8 +14,7 @@ models:
         tests:
           - not_null
           - accepted_values:
-              arguments:
-                values: ['earlier', 'recent']
+              values: ['earlier', 'recent']
       - name: naive_centroid_lat
         tests:
           - not_null
@@ -44,6 +43,28 @@ models:
     description: >
       Single-row regional warming summary (mean temp by period, linear
       trend) from the NASA POWER monthly grid.
+
+  - name: mart_species_grid_points_by_year
+    description: >
+      One row per species/individual-year/grid-cell with the raw sighting
+      count in that cell -- feeds the dashboard's year slider (cumulative
+      reveal), display-only, not part of the centroid/shift methodology.
+    columns:
+      - name: species
+        tests:
+          - not_null
+      - name: year
+        tests:
+          - not_null
+      - name: lat
+        tests:
+          - not_null
+      - name: lon
+        tests:
+          - not_null
+      - name: species_count
+        tests:
+          - not_null
 
   - name: mart_range_shift_summary
     description: >

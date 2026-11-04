@@ -14,6 +14,7 @@ unreachable returns a clean 503 with a structured body, not a crash.
 from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from . import db
@@ -23,6 +24,20 @@ app = FastAPI(
     title="Bird Range-Shift Tracker API",
     description="Serves computed range-shift and regional warming data for the tracked bird species.",
     version="1.0.0",
+)
+
+# The Next.js dev server runs on a different origin (localhost:3000 vs this
+# API's localhost:8000), so without this the browser blocks every request
+# with a CORS error before it even reaches these routes. Allows local dev
+# only for now -- the deployed Vercel URL gets added here once it exists.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_methods=["GET"],
+    allow_headers=["*"],
 )
 
 
@@ -69,6 +84,23 @@ class SpeciesRangeShift(BaseModel):
     recent_period: PeriodResult
     shift: ShiftByMethod
     regional_warming: RegionalWarming
+
+
+class YearGridPoint(BaseModel):
+    year: int
+    lat: float
+    lon: float
+    species_count: int
+
+
+class SpeciesGridPointsByYear(BaseModel):
+    """Real sighting-density grid cells for one species, one row per
+    individual year -- not one of the SRS's numbered use cases, built to
+    support the dashboard's year slider (see Use Case 7/8's map
+    requirement). The frontend filters this client-side by year <=
+    slider position for the cumulative-reveal effect."""
+    slug: str
+    points: List[YearGridPoint]
 
 
 def _row_to_response(row: dict) -> dict:
@@ -123,3 +155,25 @@ def get_species(slug: str):
     if row is None:
         raise HTTPException(status_code=404, detail=f"Species '{slug}' not found")
     return _row_to_response(row)
+
+
+@app.get("/species/{slug}/points-by-year", response_model=SpeciesGridPointsByYear)
+def get_species_grid_points_by_year(slug: str):
+    """Real sighting-density grid cells behind the centroid, one row per
+    individual year -- what the dashboard's year slider plots as a
+    cumulative scatter alongside the centroid-to-centroid shift line. Not
+    one of the SRS's numbered use cases; supports the map requirement in
+    Use Case 7/8. Always 200 (an unknown slug just comes back with an
+    empty list) -- /species/{slug} above is what tells the caller whether
+    the slug itself is valid."""
+    try:
+        rows = db.get_species_grid_points_by_year(slug)
+    except DatabaseUnavailable as e:
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {e}")
+    return {
+        "slug": slug,
+        "points": [
+            {"year": r["year"], "lat": r["lat"], "lon": r["lon"], "species_count": r["species_count"]}
+            for r in rows
+        ],
+    }

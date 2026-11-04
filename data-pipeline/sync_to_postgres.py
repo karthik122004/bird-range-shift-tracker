@@ -89,6 +89,29 @@ CREATE_TABLE_SQL = "CREATE TABLE IF NOT EXISTS species_range_shift (\n    " + \
     ",\n    ".join(f"{name} {pg_type}" for name, pg_type, _ in COLUMNS) + \
     "\n);"
 
+# A second, separate table: real sighting-density grid cells by
+# individual year (not period), behind the dashboard's year slider --
+# cumulative reveal as the slider moves, which needs finer time
+# resolution than the two-period split used for the centroid math.
+# Composite primary key instead of a surrogate id -- a given
+# species/year/cell combination is naturally unique, and this lets
+# re-running the sync safely overwrite in place via TRUNCATE + re-insert,
+# same philosophy as the table above.
+YEAR_POINT_COLUMNS = [
+    ("slug", "text NOT NULL", "text"),
+    ("species", "text NOT NULL", "text"),
+    ("year", "integer NOT NULL", "int"),
+    ("lat", "double precision NOT NULL", "float"),
+    ("lon", "double precision NOT NULL", "float"),
+    ("species_count", "bigint NOT NULL", "int"),
+]
+YEAR_POINT_INSERT_COLUMNS = [c[0] for c in YEAR_POINT_COLUMNS]
+YEAR_POINTS_CREATE_TABLE_SQL = (
+    "CREATE TABLE IF NOT EXISTS species_grid_points_by_year (\n    "
+    + ",\n    ".join(f"{name} {pg_type}" for name, pg_type, _ in YEAR_POINT_COLUMNS)
+    + ",\n    PRIMARY KEY (slug, year, lat, lon)\n);"
+)
+
 
 def _coerce(value, kind):
     if value is None or (isinstance(value, float) and math.isnan(value)):
@@ -128,6 +151,41 @@ def build_rows():
     return rows
 
 
+def build_year_point_rows():
+    """Read mart_species_grid_points_by_year from DuckDB -- real
+    sighting-density grid cells by individual year, for the dashboard's
+    year slider -- and shape it into Postgres rows. No network needed."""
+    if not DB_PATH.exists():
+        sys.exit(f"DuckDB file not found at {DB_PATH} -- run the dbt pipeline first.")
+
+    con = duckdb.connect(str(DB_PATH), read_only=True)
+    df = con.execute(
+        "SELECT * FROM mart_species_grid_points_by_year ORDER BY species, year, lat, lon"
+    ).df()
+    con.close()
+
+    missing = set(df["species"]) - set(SPECIES_META)
+    if missing:
+        sys.exit(
+            f"SPECIES_META in this script is missing an entry for: {missing}. "
+            "Add it before syncing, or these grid points won't have a slug to join on."
+        )
+
+    rows = []
+    for _, r in df.iterrows():
+        species = r["species"]
+        _common_name, slug = SPECIES_META[species]
+        rows.append({
+            "slug": slug,
+            "species": species,
+            "year": _coerce(r["year"], "int"),
+            "lat": _coerce(r["lat"], "float"),
+            "lon": _coerce(r["lon"], "float"),
+            "species_count": _coerce(r["species_count"], "int"),
+        })
+    return rows
+
+
 def _parse_database_url(database_url):
     from urllib.parse import urlparse
     parsed = urlparse(database_url)
@@ -140,25 +198,60 @@ def _parse_database_url(database_url):
     }
 
 
-def push_to_postgres(rows, database_url):
-    # pure-Python driver (no compiled C extension) -- see api/app/db.py
-    # for why psycopg2-binary was dropped in favor of this.
-    import pg8000.native
+def push_to_postgres(con, rows):
+    """Push mart_range_shift_summary rows into species_range_shift, on an
+    already-open connection (see main() -- both tables share one
+    connection rather than reconnecting per table). Wrapped in one
+    explicit transaction -- see push_year_points_to_postgres below for
+    why that matters on Neon's pooled connection."""
+    con.run("BEGIN")
+    con.run(CREATE_TABLE_SQL)
+    con.run("TRUNCATE TABLE species_range_shift")
+    placeholders = ", ".join(f":{c}" for c in INSERT_COLUMNS)
+    insert_sql = (
+        f"INSERT INTO species_range_shift ({', '.join(INSERT_COLUMNS)}) "
+        f"VALUES ({placeholders})"
+    )
+    for row in rows:
+        con.run(insert_sql, **{c: row[c] for c in INSERT_COLUMNS})
+    con.run("COMMIT")
 
-    kwargs = _parse_database_url(database_url)
-    con = pg8000.native.Connection(ssl_context=True, **kwargs)
-    try:
-        con.run(CREATE_TABLE_SQL)
-        con.run("TRUNCATE TABLE species_range_shift")
-        placeholders = ", ".join(f":{c}" for c in INSERT_COLUMNS)
+
+def push_year_points_to_postgres(con, rows, batch_size=500):
+    """Push mart_species_grid_points_by_year rows into
+    species_grid_points_by_year, in batches of batch_size rows per
+    INSERT instead of one row at a time.
+
+    This used to insert one row per con.run() call. With 1000+ rows that
+    was slow, and it broke against Neon's pooled connection: pg8000 only
+    re-sends Bind+Execute (not a fresh Parse) when the exact same SQL
+    text runs again, reusing the statement handle it parsed on the
+    first call -- but Neon's pooler can move the session to a different
+    backend Postgres process between statements, where that handle
+    doesn't exist. Postgres then raises "unnamed prepared statement does
+    not exist". Doing the whole push as one explicit transaction, in a
+    handful of multi-row INSERTs instead of hundreds of single-row ones,
+    avoids that."""
+    con.run("BEGIN")
+    con.run(YEAR_POINTS_CREATE_TABLE_SQL)
+    con.run("TRUNCATE TABLE species_grid_points_by_year")
+    for start in range(0, len(rows), batch_size):
+        chunk = rows[start:start + batch_size]
+        value_groups = []
+        params = {}
+        for i, row in enumerate(chunk):
+            names = {c: f"{c}_{i}" for c in YEAR_POINT_INSERT_COLUMNS}
+            value_groups.append(
+                "(" + ", ".join(f":{names[c]}" for c in YEAR_POINT_INSERT_COLUMNS) + ")"
+            )
+            for c in YEAR_POINT_INSERT_COLUMNS:
+                params[names[c]] = row[c]
         insert_sql = (
-            f"INSERT INTO species_range_shift ({', '.join(INSERT_COLUMNS)}) "
-            f"VALUES ({placeholders})"
+            f"INSERT INTO species_grid_points_by_year ({', '.join(YEAR_POINT_INSERT_COLUMNS)}) "
+            f"VALUES {', '.join(value_groups)}"
         )
-        for row in rows:
-            con.run(insert_sql, **{c: row[c] for c in INSERT_COLUMNS})
-    finally:
-        con.close()
+        con.run(insert_sql, **params)
+    con.run("COMMIT")
 
 
 def main():
@@ -172,6 +265,10 @@ def main():
         print(f"  - {row['slug']} ({row['species']}): "
               f"naive {row['naive_shift_km']:.1f} km {row['naive_shift_direction']}, "
               f"weighted {row['weighted_shift_km']:.1f} km {row['weighted_shift_direction']}")
+
+    year_rows = build_year_point_rows()
+    print(f"\nBuilt {len(year_rows)} rows from mart_species_grid_points_by_year "
+          f"(sighting-density grid cells across all species/years).")
 
     if args.dry_run:
         print("\n--dry-run: not connecting to Postgres.")
@@ -187,8 +284,20 @@ def main():
     if not database_url:
         sys.exit("DATABASE_URL not set -- check your .env file at the repo root.")
 
-    push_to_postgres(rows, database_url)
-    print(f"\nSynced {len(rows)} species to Postgres (species_range_shift table).")
+    # pure-Python driver (no compiled C extension) -- see api/app/db.py for
+    # why psycopg2-binary was dropped in favor of this.
+    import pg8000.native
+
+    kwargs = _parse_database_url(database_url)
+    con = pg8000.native.Connection(ssl_context=True, **kwargs)
+    try:
+        push_to_postgres(con, rows)
+        print(f"\nSynced {len(rows)} species to Postgres (species_range_shift table).")
+
+        push_year_points_to_postgres(con, year_rows)
+        print(f"Synced {len(year_rows)} grid-cell rows to Postgres (species_grid_points_by_year table).")
+    finally:
+        con.close()
 
 
 if __name__ == "__main__":
