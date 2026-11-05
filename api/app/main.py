@@ -11,6 +11,7 @@ separately numbered in the SRS).
 Also covers the Robustness non-functional requirement: a database that's
 unreachable returns a clean 503 with a structured body, not a crash.
 """
+import os
 from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException
@@ -28,13 +29,16 @@ app = FastAPI(
 
 # The Next.js dev server runs on a different origin (localhost:3000 vs this
 # API's localhost:8000), so without this the browser blocks every request
-# with a CORS error before it even reaches these routes. Allows local dev
-# only for now -- the deployed Vercel URL gets added here once it exists.
+# with a CORS error before it even reaches these routes.
 app.add_middleware(
     CORSMiddleware,
+    # Always allow local dev; add the deployed frontend's origin(s) via
+    # ALLOWED_ORIGINS (comma-separated) on whatever host runs this --
+    # e.g. ALLOWED_ORIGINS=https://bird-range-shift-tracker.vercel.app
     allow_origins=[
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        *[o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()],
     ],
     allow_methods=["GET"],
     allow_headers=["*"],
