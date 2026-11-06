@@ -1,13 +1,17 @@
 "use client";
 
 import { useRef } from "react";
-import type { PointerEvent, ReactNode } from "react";
+import type { CSSProperties, PointerEvent, ReactNode } from "react";
 
 interface Tilt3DProps {
   children: ReactNode;
   className?: string;
   wrapperClassName?: string;
   maxTilt?: number; // degrees
+  // Forwarded to the inner (rotating) card element -- for one-off inline
+  // styling callers can't express as a Tailwind class, e.g. a border
+  // color sourced from a JS constant rather than a static className.
+  style?: CSSProperties;
 }
 
 // Real CSS 3D tilt, tracked from pointer position -- no canvas, no WebGL,
@@ -22,6 +26,7 @@ export default function Tilt3D({
   className = "",
   wrapperClassName = "",
   maxTilt = 8,
+  style,
 }: Tilt3DProps) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -49,6 +54,7 @@ export default function Tilt3D({
         onPointerMove={handleMove}
         onPointerLeave={handleLeave}
         className={`tilt-card h-full ${className}`}
+        style={style}
       >
         {children}
       </div>

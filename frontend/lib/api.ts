@@ -62,6 +62,17 @@ export interface SpeciesGridPointsByYear {
   points: YearGridPoint[];
 }
 
+export interface AnnualTempPoint {
+  year: number;
+  mean_annual_temp_c: number;
+  fitted_temp_c: number;
+  period: "earlier" | "gap" | "recent";
+}
+
+export interface AnnualTempSeries {
+  points: AnnualTempPoint[];
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -113,4 +124,11 @@ export function getSpeciesGridPointsByYear(slug: string): Promise<SpeciesGridPoi
   return request<SpeciesGridPointsByYear>(
     `/species/${encodeURIComponent(slug)}/points-by-year`,
   );
+}
+
+export function getAnnualTemp(): Promise<AnnualTempSeries> {
+  // Region-wide, not species-specific -- one shared series regardless of
+  // which species is selected, so WarmingTrendChart fetches this once on
+  // mount rather than re-fetching per species like the two functions above.
+  return request<AnnualTempSeries>("/regional-warming/by-year");
 }

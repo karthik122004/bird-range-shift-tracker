@@ -43,10 +43,30 @@ const RECENT_START = 2015;
 const RECENT_END = 2025;
 const YEAR_MIN = EARLIER_START;
 const YEAR_MAX = RECENT_END;
+// Midpoint of the recent sampling window -- the real shift distance
+// spans roughly this year to the earlier period's own midpoint (see
+// PERIOD_CENTER_GAP_YEARS), and it's also the natural "now" to project
+// PROJECTION_YEARS forward from for the illustrative marker below.
+const RECENT_CENTER_YEAR = Math.round((RECENT_START + RECENT_END) / 2);
 
 const COLOR_EARLIER = "#475569";
 const COLOR_RECENT = "#ea580c";
 const COLOR_BLEND = "#16a34a";
+// A distinct hue (violet, not reused from naive/recent/blend) for the
+// illustrative 2050 projection below -- deliberately NOT one of the "real
+// observation" colors above, so it reads at a glance as a different kind
+// of thing (an extrapolation) rather than a third real data point.
+const COLOR_PROJECTION = "#6250d6";
+
+// How far forward the illustrative projection marker extrapolates --
+// matches the 30-year horizon `regional_warming.projected_warming_over_30yr_c`
+// already uses, so the two numbers on screen share one honest, consistent
+// time window instead of two different ones.
+const PROJECTION_YEARS = 30;
+// The real shift distance covers the gap between the two sampling
+// periods' CENTERS (~2000 to ~2020), not their edges -- 20 years, not the
+// 30-year span from EARLIER_START to RECENT_END.
+const PERIOD_CENTER_GAP_YEARS = 20;
 
 // Eased rather than constant-speed, so the auto-play animation
 // accelerates out of the earlier centroid and settles into the recent
@@ -88,6 +108,46 @@ function sampleArc(p0: Pt, p1: Pt, p2: Pt, steps: number): Pt[] {
   return pts;
 }
 
+const EARTH_RADIUS_KM = 6371;
+const toRad = (deg: number) => (deg * Math.PI) / 180;
+const toDeg = (rad: number) => (rad * 180) / Math.PI;
+
+// Initial great-circle bearing from p1 to p2, in degrees (0 = north,
+// clockwise). Used to point the projection in the same direction this
+// species' range has actually been moving, rather than guessing.
+function bearingBetween(p1: Pt, p2: Pt): number {
+  const lat1 = toRad(p1[0]);
+  const lat2 = toRad(p2[0]);
+  const dLon = toRad(p2[1] - p1[1]);
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+
+// Great-circle destination point, starting at `start`, traveling
+// `distanceKm` along initial bearing `bearingDeg`. Standard spherical
+// destination-point formula (same one GPS/mapping libraries use) --
+// accurate enough at this scale (a few hundred km) for an illustrative
+// projection; it is not modeling anything about bird movement itself.
+function destinationPoint(start: Pt, bearingDeg: number, distanceKm: number): Pt {
+  const lat1 = toRad(start[0]);
+  const lon1 = toRad(start[1]);
+  const brng = toRad(bearingDeg);
+  const dR = distanceKm / EARTH_RADIUS_KM;
+  const lat2 = Math.asin(
+    Math.sin(lat1) * Math.cos(dR) + Math.cos(lat1) * Math.sin(dR) * Math.cos(brng),
+  );
+  const lon2 =
+    lon1 +
+    Math.atan2(
+      Math.sin(brng) * Math.sin(dR) * Math.cos(lat1),
+      Math.cos(dR) - Math.sin(lat1) * Math.sin(lat2),
+    );
+  return [toDeg(lat2), toDeg(lon2)];
+}
+
 // A frameless divIcon with an expanding "radar ping" ring behind a solid
 // core -- used for the two fixed period centroids, which should read as
 // steadily "alive" landmarks rather than something actively moving.
@@ -110,6 +170,17 @@ function cometIcon(color: string, size: number) {
   return L.divIcon({
     className: "",
     html: `<div class="comet-core" style="background:${color};width:100%;height:100%"></div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+}
+
+// Hollow dashed ring, not a filled dot -- see the .projection-marker note
+// in globals.css for why. Used only for the illustrative 2050 projection.
+function projectionIcon(color: string, size: number) {
+  return L.divIcon({
+    className: "",
+    html: `<div class="projection-marker" style="--projection-color:${color}"></div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   });
@@ -187,6 +258,24 @@ export default function ShiftMap({ data, method, yearPoints }: ShiftMapProps) {
     () => sampleArc(earlierPt, controlPt, recentPt, 48),
     [earlierPt, controlPt, recentPt],
   );
+
+  // Illustrative projection: continue this species' own observed shift
+  // rate (real distance / the real ~20-year gap between period centers)
+  // for PROJECTION_YEARS more years, along the same real bearing it's
+  // already been moving. This is a simple linear extrapolation from two
+  // points, not a species distribution model -- the UI says so (see the
+  // caption below the map). null when there's no real distance to
+  // extrapolate from.
+  const projectedKm = useMemo(() => {
+    if (shift.distance_km == null || shift.distance_km <= 0) return null;
+    return (shift.distance_km / PERIOD_CENTER_GAP_YEARS) * PROJECTION_YEARS;
+  }, [shift.distance_km]);
+  const projectedPt = useMemo<Pt | null>(() => {
+    if (projectedKm == null) return null;
+    const bearing = bearingBetween(earlierPt, recentPt);
+    return destinationPoint(recentPt, bearing, projectedKm);
+  }, [earlierPt, recentPt, projectedKm]);
+
   // Bounds deliberately use the FULL eventual scatter extent (every year),
   // not just what's currently revealed -- otherwise the map would keep
   // re-fitting/zooming as the slider reveals more points, which is janky
@@ -197,8 +286,11 @@ export default function ShiftMap({ data, method, yearPoints }: ShiftMapProps) {
     return yearPoints.points.map((p): Pt => [p.lat, p.lon]);
   }, [yearPoints]);
   const bounds = useMemo(
-    () => [earlierPt, recentPt, ...scatterBoundsPts],
-    [earlierPt, recentPt, scatterBoundsPts],
+    () =>
+      projectedPt
+        ? [earlierPt, recentPt, projectedPt, ...scatterBoundsPts]
+        : [earlierPt, recentPt, ...scatterBoundsPts],
+    [earlierPt, recentPt, projectedPt, scatterBoundsPts],
   );
 
   // Cumulative reveal: every point whose year has been reached by the
@@ -373,6 +465,38 @@ export default function ShiftMap({ data, method, yearPoints }: ShiftMapProps) {
               centroids for legibility, not a modeled migration path.
             </Popup>
           </Marker>
+
+          {/* Illustrative ~{PROJECTION_YEARS}-year projection, dashed to
+              read as distinct from the two real centroids above -- see
+              projectedKm's comment for exactly how it's computed. */}
+          {projectedPt && (
+            <>
+              <Polyline
+                positions={[recentPt, projectedPt]}
+                pathOptions={{
+                  color: COLOR_PROJECTION,
+                  weight: 2,
+                  opacity: 0.75,
+                  dashArray: "2 7",
+                  lineCap: "round",
+                }}
+              />
+              <Marker
+                position={projectedPt}
+                icon={projectionIcon(COLOR_PROJECTION, 22)}
+              >
+                <Popup>
+                  Illustrative ~{RECENT_CENTER_YEAR + PROJECTION_YEARS}{" "}
+                  projection — continues this species&rsquo; own observed
+                  shift rate ({fmtKm(projectedKm)} km over the next{" "}
+                  {PROJECTION_YEARS} years) in the same direction, matching
+                  the 30-year horizon the regional warming projection
+                  already uses. A straight-line extrapolation from two
+                  points, not a species distribution model.
+                </Popup>
+              </Marker>
+            </>
+          )}
         </MapContainer>
       </div>
 
@@ -470,6 +594,39 @@ export default function ShiftMap({ data, method, yearPoints }: ShiftMapProps) {
           derive from the same two real computed points.
         </p>
       </Tilt3D>
+
+      {projectedPt && (
+        <Tilt3D
+          maxTilt={4}
+          className="flex flex-col gap-2 rounded-lg border-y border-r border-l-4 border-zinc-200 p-3 shadow-sm dark:border-y-zinc-700 dark:border-r-zinc-700"
+          style={{ borderLeftColor: COLOR_PROJECTION }}
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+            <span className="flex items-center gap-1.5">
+              <span
+                className="inline-block h-2.5 w-2.5 rounded-full border-[1.5px] border-dashed"
+                style={{ borderColor: COLOR_PROJECTION }}
+              />
+              ~{RECENT_CENTER_YEAR + PROJECTION_YEARS} projection
+              <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-normal normal-case tracking-normal text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                illustrative
+              </span>
+            </span>
+            <span className="tabular-nums text-zinc-700 dark:text-zinc-300">
+              +{fmtKm(projectedKm)} km{shift.direction ? ` ${shift.direction}` : ""}
+            </span>
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-500">
+            If this species&rsquo; own observed shift rate continues for
+            another {PROJECTION_YEARS} years — the same horizon the
+            projected regional warming above uses — a straight-line
+            extrapolation puts its range centroid roughly this much further
+            in the same direction. This is arithmetic on two real points,
+            not a climate or species-distribution model: it assumes a
+            constant rate, which real range shifts rarely are.
+          </p>
+        </Tilt3D>
+      )}
     </div>
   );
 }

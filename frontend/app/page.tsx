@@ -4,6 +4,10 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import SpeciesSelector from "@/components/SpeciesSelector";
 import ResultsPanel from "@/components/ResultsPanel";
+import SpeciesFactCard from "@/components/SpeciesFactCard";
+import AboutSection from "@/components/AboutSection";
+import SpeciesComparison from "@/components/SpeciesComparison";
+import WarmingTrendChart from "@/components/WarmingTrendChart";
 import type { Method } from "@/components/ShiftMap";
 import {
   ApiError,
@@ -131,20 +135,34 @@ export default function Home() {
         style={{ bottom: "6%", left: "20%", background: "var(--accent-earlier)", animationDelay: "-10s" }}
         aria-hidden
       />
-      <main className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
-        <header
-          className="fade-in-up"
-          style={{ "--fade-delay": "0ms" } as React.CSSProperties}
-        >
-          <h1 className="heading-3d text-2xl font-semibold text-zinc-900 dark:text-zinc-50">
-            Bird Range-Shift Tracker
-          </h1>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            How six upper-Midwest bird species&rsquo; ranges have shifted
-            between 1995–2005 and 2015–2025, alongside the region&rsquo;s
-            warming trend.
-          </p>
-        </header>
+      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-6 py-10">
+        {/* Narrative/text content stays at a readable line length even
+            though `main` itself is now wide enough for a sidebar layout --
+            widening these to the full 7xl would make the About prose
+            uncomfortably long per line. Left-aligned (no mx-auto) so its
+            left edge still lines up with the full-width sections below. */}
+        <div className="flex max-w-3xl flex-col gap-6">
+          <header
+            className="fade-in-up"
+            style={{ "--fade-delay": "0ms" } as React.CSSProperties}
+          >
+            <h1 className="heading-3d text-2xl font-semibold text-zinc-900 dark:text-zinc-50">
+              Bird Range-Shift Tracker
+            </h1>
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+              How six upper-Midwest bird species&rsquo; ranges have shifted
+              between 1995–2005 and 2015–2025, alongside the region&rsquo;s
+              warming trend.
+            </p>
+          </header>
+
+          <div
+            className="fade-in-up"
+            style={{ "--fade-delay": "40ms" } as React.CSSProperties}
+          >
+            <AboutSection />
+          </div>
+        </div>
 
         {listError && (
           <div className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
@@ -212,17 +230,65 @@ export default function Home() {
           // place.
           <div
             key={`${detail.slug}-${method}-panel`}
-            className="fade-in-up relative z-0 flex flex-col gap-6"
+            // Two-column dashboard on large screens: the fact card + map
+            // (the visual/narrative half) on the left, the stat tiles
+            // pinned in a sidebar on the right -- instead of stacking
+            // everything into one narrow centered column. lg:items-start
+            // keeps each column's own height instead of grid's default
+            // stretch-to-match-tallest. Single stacked column below `lg`.
+            className="fade-in-up relative z-0 grid gap-6 lg:grid-cols-[1fr_360px] lg:items-start"
           >
-            <ShiftMap
-              key={`${detail.slug}-${method}`}
-              data={detail}
-              method={method}
-              yearPoints={yearPoints?.slug === detail.slug ? yearPoints : null}
-            />
-            <ResultsPanel data={detail} method={method} />
+            {/* min-w-0: without it, a grid item defaults to min-width:auto
+                and expands past its grid track to fit its widest
+                descendant's intrinsic content width (the map/slider rows
+                here) instead of shrinking to the column -- the classic
+                CSS Grid/Flexbox overflow trap. */}
+            <div className="flex min-w-0 flex-col gap-6">
+              <SpeciesFactCard
+                slug={detail.slug}
+                commonName={detail.common_name}
+                scientificName={detail.species}
+              />
+              <ShiftMap
+                key={`${detail.slug}-${method}`}
+                data={detail}
+                method={method}
+                yearPoints={yearPoints?.slug === detail.slug ? yearPoints : null}
+              />
+            </div>
+            {/* Sticky so the stat tiles stay in view while scrolling past
+                the map on tall viewports -- only on lg+, where the sidebar
+                has its own column to stick within. */}
+            {/* @container: ResultsPanel's own 2-column breakpoint is a
+                container query (see ResultsPanel.tsx), not a viewport one --
+                it needs to stay 1 column in this fixed-360px sidebar even
+                on a very wide screen, but still go 2-column on a tablet
+                viewport where this same div is much wider (stacked, no
+                sidebar yet below `lg`). A viewport-based sm: breakpoint
+                can't tell those two cases apart; a container query can. */}
+            <div className="min-w-0 @container lg:sticky lg:top-6">
+              <ResultsPanel data={detail} method={method} />
+            </div>
           </div>
         )}
+
+        {speciesList && (
+          <div
+            className="fade-in-up relative z-0"
+            style={{ "--fade-delay": "120ms" } as React.CSSProperties}
+          >
+            <SpeciesComparison speciesList={speciesList} method={method} />
+          </div>
+        )}
+
+        {/* Region-wide, not species-specific -- fetches its own data once
+            on mount, so it doesn't wait on speciesList either. */}
+        <div
+          className="fade-in-up relative z-0"
+          style={{ "--fade-delay": "160ms" } as React.CSSProperties}
+        >
+          <WarmingTrendChart />
+        </div>
       </main>
     </div>
   );

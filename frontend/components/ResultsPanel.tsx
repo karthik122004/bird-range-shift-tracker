@@ -119,7 +119,11 @@ export default function ResultsPanel({ data, method }: ResultsPanelProps) {
   const animatedDelta = useCountUp(warming.temp_delta_c);
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    // @sm (container query, not viewport sm:) -- this grid sits inside a
+    // fixed-width sidebar on large screens, so its 2-column breakpoint
+    // needs to respond to its own rendered width, not the viewport's. See
+    // the @container note where this component is used in app/page.tsx.
+    <div className="grid gap-4 @sm:grid-cols-2">
       <Tilt3D className={`${CARD_CLASS} border-l-4 border-l-green-600`}>
         <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-zinc-500">
           <span className="text-green-600 dark:text-green-500">
@@ -156,7 +160,7 @@ export default function ResultsPanel({ data, method }: ResultsPanelProps) {
         />
       </Tilt3D>
 
-      <div className="sm:col-span-2">
+      <div className="@sm:col-span-2">
         <Tilt3D className={`${CARD_CLASS} border-l-4 border-l-zinc-400 dark:border-l-zinc-600`} maxTilt={4}>
           <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-zinc-500">
             <InfoIcon />
