@@ -133,3 +133,30 @@ def test_get_species_grid_points_by_year_database_unavailable(mock_get_points):
     mock_get_points.side_effect = DatabaseUnavailable("could not connect")
     resp = client.get("/species/northern-cardinal/points-by-year")
     assert resp.status_code == 503
+
+
+SAMPLE_ANNUAL_TEMP_ROWS = [
+    {"year": 1995, "mean_annual_temp_c": 9.1, "fitted_temp_c": 9.25, "period": "earlier"},
+    {"year": 2010, "mean_annual_temp_c": 9.6, "fitted_temp_c": 9.80, "period": "gap"},
+    {"year": 2025, "mean_annual_temp_c": 10.3, "fitted_temp_c": 10.35, "period": "recent"},
+]
+
+
+@patch("app.main.db.get_annual_temp")
+def test_get_regional_warming_by_year(mock_get_annual_temp):
+    mock_get_annual_temp.return_value = SAMPLE_ANNUAL_TEMP_ROWS
+    resp = client.get("/regional-warming/by-year")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body["points"]) == 3
+    assert body["points"][0]["year"] == 1995
+    assert body["points"][0]["period"] == "earlier"
+    assert body["points"][1]["period"] == "gap"
+    assert body["points"][2]["fitted_temp_c"] == 10.35
+
+
+@patch("app.main.db.get_annual_temp")
+def test_get_regional_warming_by_year_database_unavailable(mock_get_annual_temp):
+    mock_get_annual_temp.side_effect = DatabaseUnavailable("could not connect")
+    resp = client.get("/regional-warming/by-year")
+    assert resp.status_code == 503

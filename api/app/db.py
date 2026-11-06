@@ -92,6 +92,8 @@ SPECIES_DETAIL_COLUMNS = [
 
 YEAR_POINT_COLUMNS = ["year", "lat", "lon", "species_count"]
 
+ANNUAL_TEMP_COLUMNS = ["year", "mean_annual_temp_c", "fitted_temp_c", "period"]
+
 
 def get_all_species() -> list:
     """Minimal fields for the dashboard's species dropdown/search."""
@@ -120,6 +122,24 @@ def get_species_by_slug(slug: str) -> Optional[dict]:
         if not rows:
             return None
         return dict(zip(SPECIES_DETAIL_COLUMNS, rows[0]))
+    except pg8000.native.Error as e:
+        raise DatabaseUnavailable(str(e)) from e
+    finally:
+        con.close()
+
+
+def get_annual_temp() -> list:
+    """Year-by-year regional mean temperature with a fitted trend-line
+    value per year -- the row-level companion to the two-period summary
+    already embedded in each species row (earlier_mean_temp_c etc.). Not
+    species-specific, so unlike the other two functions here this takes
+    no slug and is called once, not per-species."""
+    con = _connect()
+    try:
+        rows = con.run(
+            f"SELECT {', '.join(ANNUAL_TEMP_COLUMNS)} FROM annual_temp ORDER BY year"
+        )
+        return [dict(zip(ANNUAL_TEMP_COLUMNS, row)) for row in rows]
     except pg8000.native.Error as e:
         raise DatabaseUnavailable(str(e)) from e
     finally:

@@ -45,6 +45,27 @@ models:
       Single-row regional warming summary (mean temp by period, linear
       trend) from the NASA POWER monthly grid.
 
+  - name: mart_annual_temp
+    description: >
+      Year-by-year regional mean temperature with a fitted trend-line
+      value per year -- the row-level companion to mart_regional_warming,
+      for charting the actual warming trend rather than only the
+      two-period summary.
+    columns:
+      - name: year
+        tests:
+          - not_null
+          - unique
+      - name: mean_annual_temp_c
+        tests:
+          - not_null
+      - name: period
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['earlier', 'recent', 'gap']
+
   - name: mart_species_grid_points_by_year
     description: >
       One row per species/individual-year/grid-cell with the raw sighting

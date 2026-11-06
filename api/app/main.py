@@ -107,6 +107,23 @@ class SpeciesGridPointsByYear(BaseModel):
     points: List[YearGridPoint]
 
 
+class AnnualTempPoint(BaseModel):
+    year: int
+    mean_annual_temp_c: float
+    fitted_temp_c: float
+    period: str
+
+
+class AnnualTempSeries(BaseModel):
+    """Year-by-year regional temperature, with a fitted trend-line value
+    per year -- not one of the SRS's numbered use cases, built so the
+    dashboard can chart the actual warming trend (point-by-point, with a
+    fitted line) instead of only the two-period summary already embedded
+    in each species' regional_warming block. Not species-specific: one
+    series, shared across every species."""
+    points: List[AnnualTempPoint]
+
+
 def _row_to_response(row: dict) -> dict:
     return {
         "slug": row["slug"],
@@ -159,6 +176,20 @@ def get_species(slug: str):
     if row is None:
         raise HTTPException(status_code=404, detail=f"Species '{slug}' not found")
     return _row_to_response(row)
+
+
+@app.get("/regional-warming/by-year", response_model=AnnualTempSeries)
+def get_regional_warming_by_year():
+    """Year-by-year regional temperature series with a fitted trend line
+    -- the row-level companion to the earlier/recent summary already in
+    every /species/{slug} response's regional_warming block. Not
+    species-specific and not one of the SRS's numbered use cases; powers
+    the warming-trend chart (see <frontend>/components/WarmingTrendChart.tsx)."""
+    try:
+        rows = db.get_annual_temp()
+    except DatabaseUnavailable as e:
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {e}")
+    return {"points": rows}
 
 
 @app.get("/species/{slug}/points-by-year", response_model=SpeciesGridPointsByYear)

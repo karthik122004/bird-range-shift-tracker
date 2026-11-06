@@ -112,6 +112,25 @@ YEAR_POINTS_CREATE_TABLE_SQL = (
     + ",\n    PRIMARY KEY (slug, year, lat, lon)\n);"
 )
 
+# A third table: the year-by-year regional temperature series with a
+# fitted trend-line value per year -- the row-level companion to the
+# two-period summary already embedded in species_range_shift
+# (earlier_mean_temp_c etc.). Lets the frontend chart the actual warming
+# trend instead of only the two summary numbers. year is a natural
+# primary key -- one row per calendar year, nothing to key on besides.
+ANNUAL_TEMP_COLUMNS = [
+    ("year", "integer PRIMARY KEY", "int"),
+    ("mean_annual_temp_c", "double precision NOT NULL", "float"),
+    ("fitted_temp_c", "double precision NOT NULL", "float"),
+    ("period", "text NOT NULL", "text"),
+]
+ANNUAL_TEMP_INSERT_COLUMNS = [c[0] for c in ANNUAL_TEMP_COLUMNS]
+ANNUAL_TEMP_CREATE_TABLE_SQL = (
+    "CREATE TABLE IF NOT EXISTS annual_temp (\n    "
+    + ",\n    ".join(f"{name} {pg_type}" for name, pg_type, _ in ANNUAL_TEMP_COLUMNS)
+    + "\n);"
+)
+
 
 def _coerce(value, kind):
     if value is None or (isinstance(value, float) and math.isnan(value)):
@@ -186,6 +205,28 @@ def build_year_point_rows():
     return rows
 
 
+def build_annual_temp_rows():
+    """Read mart_annual_temp from DuckDB -- the year-by-year regional
+    temperature series with a fitted trend line -- and shape it into
+    Postgres rows. No network needed."""
+    if not DB_PATH.exists():
+        sys.exit(f"DuckDB file not found at {DB_PATH} -- run the dbt pipeline first.")
+
+    con = duckdb.connect(str(DB_PATH), read_only=True)
+    df = con.execute("SELECT * FROM mart_annual_temp ORDER BY year").df()
+    con.close()
+
+    rows = []
+    for _, r in df.iterrows():
+        rows.append({
+            "year": _coerce(r["year"], "int"),
+            "mean_annual_temp_c": _coerce(r["mean_annual_temp_c"], "float"),
+            "fitted_temp_c": _coerce(r["fitted_temp_c"], "float"),
+            "period": r["period"],
+        })
+    return rows
+
+
 def _parse_database_url(database_url):
     from urllib.parse import urlparse
     parsed = urlparse(database_url)
@@ -254,6 +295,23 @@ def push_year_points_to_postgres(con, rows, batch_size=500):
     con.run("COMMIT")
 
 
+def push_annual_temp_to_postgres(con, rows):
+    """Push mart_annual_temp rows into annual_temp, on an already-open
+    connection -- same one-transaction, single-table-truncate pattern as
+    the two push functions above."""
+    con.run("BEGIN")
+    con.run(ANNUAL_TEMP_CREATE_TABLE_SQL)
+    con.run("TRUNCATE TABLE annual_temp")
+    placeholders = ", ".join(f":{c}" for c in ANNUAL_TEMP_INSERT_COLUMNS)
+    insert_sql = (
+        f"INSERT INTO annual_temp ({', '.join(ANNUAL_TEMP_INSERT_COLUMNS)}) "
+        f"VALUES ({placeholders})"
+    )
+    for row in rows:
+        con.run(insert_sql, **{c: row[c] for c in ANNUAL_TEMP_INSERT_COLUMNS})
+    con.run("COMMIT")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true", help="skip the Postgres push")
@@ -269,6 +327,10 @@ def main():
     year_rows = build_year_point_rows()
     print(f"\nBuilt {len(year_rows)} rows from mart_species_grid_points_by_year "
           f"(sighting-density grid cells across all species/years).")
+
+    annual_temp_rows = build_annual_temp_rows()
+    print(f"\nBuilt {len(annual_temp_rows)} rows from mart_annual_temp "
+          f"(year-by-year regional temperature series).")
 
     if args.dry_run:
         print("\n--dry-run: not connecting to Postgres.")
@@ -296,6 +358,9 @@ def main():
 
         push_year_points_to_postgres(con, year_rows)
         print(f"Synced {len(year_rows)} grid-cell rows to Postgres (species_grid_points_by_year table).")
+
+        push_annual_temp_to_postgres(con, annual_temp_rows)
+        print(f"Synced {len(annual_temp_rows)} rows to Postgres (annual_temp table).")
     finally:
         con.close()
 
