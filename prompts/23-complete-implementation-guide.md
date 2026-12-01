@@ -29,9 +29,19 @@ You are an expert software engineer. **CRITICAL**: Execute prompts 01 through 22
 ### **MANDATORY**: Known issues from the original build -- watch for these specifically
 
 **CRITICAL**:
-1. A `dbt` generic-test YAML syntax error (`arguments:` incorrectly nested under `accepted_values:`) breaks `dbt run` for the *entire* project -- fix is to remove the nested key, not just the one failing test
+1. **Superseded -- do not follow this as originally written.** This step originally said a `dbt` generic-test YAML syntax error came from `arguments:` being nested under `accepted_values:`, and that the fix was to remove the nested key. **That direction is now wrong.** The current dbt version deprecates the *bare* form (`accepted_values:` directly followed by `values: [...]`) and requires the nested form instead:
+   ```yaml
+   - accepted_values:
+       arguments:
+         values: ['earlier', 'recent']
+   ```
+   See prompt 24 for the real fix commit. If a schema test already has `arguments:` nested under it, **leave it alone** -- removing it reintroduces the deprecation warning this project already fixed once.
 2. A Postgres connection-pooler-related read/write bug surfaces as intermittent, hard-to-reproduce errors (`KeyError` on an expected field, or a low-level row-parsing error) -- fix is a direct (non-pooled) connection string plus explicit column lists instead of post-hoc introspection
 3. Installing Node/Python dependencies on a different OS/architecture than the one running the app corrupts native binaries -- always install dependencies on the machine that will actually run them
+
+### **MANDATORY**: This guide only covers prompts 01-22's original build
+
+**CRITICAL**: Prompts 24-28 (CI, ingestion-reliability tests, deployment, the warming-trend feature, and the dashboard layout update) and prompt 29 (test-case generation strategy) were added later and are not part of this execution order -- see `00-prompt-collection-summary.md` for how they relate to this build and to each other.
 
 ### CRITICAL REQUIREMENT ###
 **MANDATORY**: Do not consider the project complete until every verification step above has passed, in order, in one sitting, on the machine that will actually be used for the demo.

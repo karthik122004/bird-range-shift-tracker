@@ -2,9 +2,9 @@
 
 ## **CRITICAL SUMMARY**: Complete Prompt Pack for Project Recreation
 
-### **MANDATORY**: 28 Sequential Prompts
+### **MANDATORY**: 29 Sequential Prompts
 
-This prompt pack contains **28 detailed prompts**, one per component, designed to guide an AI coding agent through the complete recreation of the Bird Range-Shift Tracker: a dbt/DuckDB data pipeline, a hosted Postgres sync, a FastAPI backend, and a Next.js/Leaflet frontend. Each prompt follows the same four formatting techniques used throughout: **Sandwich Method**, **Attention Anchoring**, **Visual Emphasis**, and **Clear Delimiters**. Prompts 01-23 cover the original from-scratch build; **24-28 were added later**, documenting CI/testing, deployment, and feature work that shipped after the first 23 were written -- same numbering, same formatting conventions.
+This prompt pack contains **29 detailed prompts**, one per component, designed to guide an AI coding agent through the complete recreation of the Bird Range-Shift Tracker: a dbt/DuckDB data pipeline, a hosted Postgres sync, a FastAPI backend, and a Next.js/Leaflet frontend. Each prompt follows the same four formatting techniques used throughout: **Sandwich Method**, **Attention Anchoring**, **Visual Emphasis**, and **Clear Delimiters**. Prompts 01-23 cover the original from-scratch build; **24-29 were added later**, documenting CI/testing, deployment, feature work, and the project's overall test-case generation strategy -- same numbering, same formatting conventions. **Prompt 23's own "known issues" section had a real error** (it told a rebuilder to undo the exact dbt test-syntax fix prompt 24 documents) -- fixed in place rather than left stale, since an AI agent or a person following it literally would reintroduce a cleared deprecation warning.
 
 ### **HOW THIS PACK WAS PRODUCED**:
 
@@ -40,6 +40,7 @@ This prompt pack contains **28 detailed prompts**, one per component, designed t
 26. **26-deployment-prep-and-live-fixes.md** - CORS/Procfile/Python-version deployment prep and live env-var/CORS fixes
 27. **27-annual-warming-trend.md** - mart_annual_temp, GET /regional-warming/by-year, and its synced Postgres table
 28. **28-dashboard-layout-and-detail-components.md** - Two-column layout, SpeciesFactCard/AboutSection/SpeciesComparison/WarmingTrendChart, OG image, map projection marker
+29. **29-test-case-generation-strategy.md** - Where every test case comes from (SRS use case, column contract, or a found bug) and how each layer mocks/isolates what it tests
 
 ### **PROMPT FEATURES**:
 
@@ -62,4 +63,4 @@ This prompt pack contains **28 detailed prompts**, one per component, designed t
 **CRITICAL**: The project's SRS describes pushing a single small, final results table to Postgres. Prompts 01-23 push two (the range-shift summary and the year-slider's grid points); prompt 27 adds a third (the year-by-year regional temperature series) later. All three are small, derived, and read-only from the API's perspective. Worth being able to explain this as an in-spirit extension if asked, rather than treating it as silently compliant.
 
 ### CRITICAL REQUIREMENT ###
-**MANDATORY**: Execute prompts 01-23 in exact numerical order -- each one depends on files created by the prompts before it. Prompts 24-28 are independent fixes/additions layered on top of a working 01-23 build, not a continuation of that same dependency chain -- still run them in order relative to each other (25 and 27 both assume 24's CI files already exist; 28 assumes 27's endpoint already exists), but they don't depend on 01-23's internal step order the way 01-23 depend on each other.
+**MANDATORY**: Execute prompts 01-23 in exact numerical order -- each one depends on files created by the prompts before it. Prompts 24-29 are independent fixes/additions layered on top of a working 01-23 build, not a continuation of that same dependency chain -- still run them in order relative to each other (25 and 27 both assume 24's CI files already exist; 28 assumes 27's endpoint already exists; 29 assumes 14, 18, 25, and 27 all already exist, since it documents their tests rather than writing new ones), but they don't depend on 01-23's internal step order the way 01-23 depend on each other. **Also read 23's "known issues" section before trusting it blindly -- item 1 there was itself wrong until this update; see 24 and 29 for the corrected version.**
