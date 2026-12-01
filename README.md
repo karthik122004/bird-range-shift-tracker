@@ -4,6 +4,8 @@
 [![Data pipeline (dbt)](https://github.com/karthik122004/bird-range-shift-tracker/actions/workflows/dbt-pipeline.yml/badge.svg)](https://github.com/karthik122004/bird-range-shift-tracker/actions/workflows/dbt-pipeline.yml)
 [![Frontend checks](https://github.com/karthik122004/bird-range-shift-tracker/actions/workflows/frontend-checks.yml/badge.svg)](https://github.com/karthik122004/bird-range-shift-tracker/actions/workflows/frontend-checks.yml)
 
+> This file is the original planning-time pitch and build plan. For the real SRS use cases/NFRs, a dated log of bugs and requirement gaps found during development, and how the system's results were actually verified, see [`context/`](./context/). For the AI-assisted build prompts, see [`prompts/`](./prompts/).
+
 ## The problem, in one sentence
 
 As the world warms, many bird species are quietly moving — shifting where they live to find weather they can survive in — and there's no easy, visual way to see who's moving, how far, and how fast.
