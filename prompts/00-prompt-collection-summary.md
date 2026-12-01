@@ -2,9 +2,9 @@
 
 ## **CRITICAL SUMMARY**: Complete Prompt Pack for Project Recreation
 
-### **MANDATORY**: 23 Sequential Prompts
+### **MANDATORY**: 28 Sequential Prompts
 
-This prompt pack contains **23 detailed prompts**, one per component, designed to guide an AI coding agent through the complete recreation of the Bird Range-Shift Tracker: a dbt/DuckDB data pipeline, a hosted Postgres sync, a FastAPI backend, and a Next.js/Leaflet frontend. Each prompt follows the same four formatting techniques used throughout: **Sandwich Method**, **Attention Anchoring**, **Visual Emphasis**, and **Clear Delimiters**.
+This prompt pack contains **28 detailed prompts**, one per component, designed to guide an AI coding agent through the complete recreation of the Bird Range-Shift Tracker: a dbt/DuckDB data pipeline, a hosted Postgres sync, a FastAPI backend, and a Next.js/Leaflet frontend. Each prompt follows the same four formatting techniques used throughout: **Sandwich Method**, **Attention Anchoring**, **Visual Emphasis**, and **Clear Delimiters**. Prompts 01-23 cover the original from-scratch build; **24-28 were added later**, documenting CI/testing, deployment, and feature work that shipped after the first 23 were written -- same numbering, same formatting conventions.
 
 ### **HOW THIS PACK WAS PRODUCED**:
 
@@ -35,6 +35,11 @@ This prompt pack contains **23 detailed prompts**, one per component, designed t
 21. **21-shiftmap-base-and-animation.md** - components/ShiftMap.tsx (map + shift animation)
 22. **22-shiftmap-year-slider.md** - components/ShiftMap.tsx (year slider addition)
 23. **23-complete-implementation-guide.md** - Execution order and verification
+24. **24-ci-pipeline-and-dbt-test-syntax.md** - GitHub Actions CI (API/frontend/dbt) and an accepted_values syntax fix
+25. **25-ingestion-reliability-and-tests.md** - NASA POWER partial-progress fix (UC2) and ingestion pytest coverage
+26. **26-deployment-prep-and-live-fixes.md** - CORS/Procfile/Python-version deployment prep and live env-var/CORS fixes
+27. **27-annual-warming-trend.md** - mart_annual_temp, GET /regional-warming/by-year, and its synced Postgres table
+28. **28-dashboard-layout-and-detail-components.md** - Two-column layout, SpeciesFactCard/AboutSection/SpeciesComparison/WarmingTrendChart, OG image, map projection marker
 
 ### **PROMPT FEATURES**:
 
@@ -54,7 +59,7 @@ This prompt pack contains **23 detailed prompts**, one per component, designed t
 
 ### **A NOTE ON THE SRS**:
 
-**CRITICAL**: The project's SRS describes pushing a single small, final results table to Postgres. This pack pushes two (the range-shift summary and the year-slider's grid points) -- both small, both derived, both read-only from the API's perspective. Worth being able to explain this as an in-spirit extension if asked, rather than treating it as silently compliant.
+**CRITICAL**: The project's SRS describes pushing a single small, final results table to Postgres. Prompts 01-23 push two (the range-shift summary and the year-slider's grid points); prompt 27 adds a third (the year-by-year regional temperature series) later. All three are small, derived, and read-only from the API's perspective. Worth being able to explain this as an in-spirit extension if asked, rather than treating it as silently compliant.
 
 ### CRITICAL REQUIREMENT ###
-**MANDATORY**: Execute these prompts in exact numerical order -- each one depends on files created by the prompts before it.
+**MANDATORY**: Execute prompts 01-23 in exact numerical order -- each one depends on files created by the prompts before it. Prompts 24-28 are independent fixes/additions layered on top of a working 01-23 build, not a continuation of that same dependency chain -- still run them in order relative to each other (25 and 27 both assume 24's CI files already exist; 28 assumes 27's endpoint already exists), but they don't depend on 01-23's internal step order the way 01-23 depend on each other.
