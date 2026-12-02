@@ -83,3 +83,13 @@ Dated, append-only. Every entry is something an agent (or Karthik) found during 
 **Source:** Karthik relaying a presentation Q&A exchange.
 
 **Resolution:** Written up properly in `verification-and-ground-truth.md` rather than left only as a verbal answer, since this is exactly the kind of project fact ("what's our test oracle") that's easy to explain once and then forget to write down.
+
+---
+
+### 2026-12-02 -- Acceptance-test writeup stated a stale number, caught while rendering it to PDF
+
+**What was found:** The UC7 acceptance-test writeup's narrative said the Range Shift card read "34.0 km, NW" at Step 2, but the actual screenshot (`03-species-selected-results.jpg`) shows "29.4 km, NW" -- the dashboard's count-up animation for that stat was still mid-transition when the earlier draft of the writeup was worded, or the screenshot was taken a beat after the number had moved. The Regional Warming figure (0.70°C) was checked the same way and does match its screenshot (`04-map-both-centroids.jpg`), so only the one number was wrong.
+
+**Source:** Visually re-verifying every screenshot against its caption while converting the writeup into a submission-ready PDF (`Acceptance_Testcase_Execution.pdf`) for the final archive.
+
+**Resolution:** Corrected "34.0 km" to "29.4 km" in `acceptance-test-writeup.md` and in the PDF build script, then re-rendered and re-checked the PDF page by page. **Not yet fixed:** the presentation deck (slide 9) and the standalone speaker-notes PDF both still say "thirty-four kilometer" / "34.0 km" -- flagged to Karthik rather than changed silently, since he may have already rehearsed with that number.
