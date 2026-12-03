@@ -4,9 +4,9 @@
 [![Data pipeline (dbt)](https://github.com/karthik122004/bird-range-shift-tracker/actions/workflows/dbt-pipeline.yml/badge.svg)](https://github.com/karthik122004/bird-range-shift-tracker/actions/workflows/dbt-pipeline.yml)
 [![Frontend checks](https://github.com/karthik122004/bird-range-shift-tracker/actions/workflows/frontend-checks.yml/badge.svg)](https://github.com/karthik122004/bird-range-shift-tracker/actions/workflows/frontend-checks.yml)
 
-> This file describes the Bird Range-Shift Tracker project. For the real SRS use cases and non
-> functional requirements, for a dated log of findings from development, and for how the results
-> were verified, see the [context folder](./context/). For the AI assisted build prompts, see the
+> This is the only README in this project. For the project's requirements, a dated log of
+> findings from development, and the verification approach, see the
+> [context folder](./context/). For the AI assisted build prompts, see the
 > [prompts folder](./prompts/).
 
 ## Purpose
@@ -71,6 +71,40 @@ context folder and in the structure and algorithms document included with the fi
 | Dashboard | Next.js, TypeScript, and Leaflet |
 | Testing | pytest and dbt tests |
 
+## Local Setup
+
+The data pipeline requires Python. From the data-pipeline folder, create a virtual environment and
+install its dependencies.
+
+```bash
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+The ingestion scripts can then be run directly, for example `python ingestion/fetch_gbif.py` and
+`python ingestion/fetch_nasa_power.py`. A free account at gbif.org is required for anything beyond
+a small pull, since GBIF's own search endpoint asks larger queries to switch to its asynchronous
+download API.
+
+The API also requires Python. From the api folder, create a virtual environment and install its
+dependencies in the same way, then start the development server.
+
+```bash
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+The frontend requires Node. From the frontend folder, install its dependencies and start the
+development server.
+
+```bash
+npm install
+npm run dev
+```
+
+The dashboard is then available at http://localhost:3000.
+
 ## Testing and Verification
 
 The project includes automated tests at each layer. The ingestion scripts and the API are tested
@@ -82,11 +116,25 @@ database, and these automated test suites. The accuracy of the computed shifts w
 checked against published literature documenting real range changes for the same species. The
 context folder contains a complete description of this process.
 
-## Repository Guide
+## Context Archive
+
+The context folder is a living archive, not a static reference. It records anything discovered
+while building this project that should not be used once and then forgotten. This includes a gap
+or error found in the original requirements document itself, a bug or a tool's surprising behavior
+discovered during development, and the project's actual verification approach.
+
+Any future work on this project, by a person or by an AI assistant, should report a new finding in
+conversation and also add a dated entry to context/findings-log.md, rather than only using the
+finding once and moving on.
+
+The folder contains three files. The file findings-log.md is a dated log of every requirement gap,
+bug, or new piece of information discovered during development. The file
+srs-use-cases-and-nfrs.md contains the actual requirements document's use cases and non functional
+requirements, copied directly from the original specification. The file
+verification-and-ground-truth.md describes how the system's results were actually checked,
+including the published literature used as a ground truth for the computed range shifts.
 
 The prompts folder contains the sequence of prompts used to build this project with AI assistance.
-The context folder contains the project's requirements extracted from the SRS, a dated log of
-findings made during development, and the verification approach described above.
 
 ## Deployment
 

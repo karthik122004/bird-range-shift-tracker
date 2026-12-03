@@ -20,10 +20,19 @@ data-pipeline/dbt/dbt_packages/
 logs/
 data-pipeline/logs/
 
-# Node / Next.js
+# Node / Next.js (covers the frontend folder; merged in from its own
+# create-next-app-generated .gitignore so there's only one file to keep)
 node_modules/
 .next/
-frontend/.env.local
+out/
+build/
+coverage/
+.vercel
+next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+*.pem
+frontend/.env*
 
 # OS
 .DS_Store
